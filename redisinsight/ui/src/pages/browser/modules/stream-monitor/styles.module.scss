@@ -1,0 +1,206 @@
+.container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 16px;
+  background-color: var(--euiColorEmptyShade);
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0 0 4px 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--euiTextSubduedColor);
+  font-size: 13px;
+}
+
+.search {
+  width: 100%;
+  max-width: 480px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  background-color: var(--euiColorEmptyShade);
+  color: var(--euiTextColor);
+  font-size: 13px;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.totalCard {
+  flex: 1;
+  min-width: 140px;
+  padding: 12px 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+}
+
+.totalLabel {
+  display: block;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.totalValue {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background-color: var(--euiColorLightShade);
+  margin-bottom: 16px;
+}
+
+.barPending {
+  background-color: var(--euiColorWarning);
+}
+
+.barProcessing {
+  background-color: var(--euiColorPrimary);
+}
+
+.barProcessed {
+  background-color: var(--euiColorSuccess);
+}
+
+.stream,
+.group,
+.consumer {
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  margin-bottom: 12px;
+  background-color: var(--euiColorEmptyShade);
+}
+
+.group,
+.consumer {
+  margin: 12px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: var(--euiTextColor);
+  cursor: pointer;
+  font-size: 14px;
+  text-align: left;
+}
+
+.sectionName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.badgePending {
+  background-color: var(--euiColorWarning);
+  color: var(--euiColorEmptyShade);
+}
+
+.badgeProcessing {
+  background-color: var(--euiColorPrimary);
+  color: var(--euiColorEmptyShade);
+}
+
+.badgeProcessed {
+  background-color: var(--euiColorSuccess);
+  color: var(--euiColorEmptyShade);
+}
+
+.badgeInactive {
+  background-color: var(--euiColorLightShade);
+  color: var(--euiTextSubduedColor);
+}
+
+.pendingQueue {
+  margin: 0 12px 12px 12px;
+  padding: 12px;
+  border: 1px dashed var(--euiColorWarning);
+  border-radius: 6px;
+}
+
+.pendingQueueTitle {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.messageList {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 12px 12px;
+}
+
+.message {
+  padding: 8px 0;
+  border-top: 1px solid var(--euiColorLightShade);
+  font-size: 13px;
+}
+
+.messageId {
+  font-family: monospace;
+  font-weight: 600;
+}
+
+.messagePayload {
+  display: block;
+  margin: 4px 0;
+  color: var(--euiTextSubduedColor);
+  word-break: break-word;
+}
+
+.messageMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.empty {
+  padding: 24px;
+  color: var(--euiTextSubduedColor);
+  text-align: center;
+}
