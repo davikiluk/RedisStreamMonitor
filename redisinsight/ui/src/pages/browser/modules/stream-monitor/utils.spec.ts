@@ -1,13 +1,19 @@
 import {
+  DETALHE_PENDENTES_PADRAO,
+  DETALHE_RECENTES_PADRAO,
+  chaveDetalheMonitor,
   contarGrupo,
   contarLinhaConsumidor,
   contarTodos,
   encontrarConsumidorSobrecarregado,
   encontrarLinhaSobrecarregada,
+  extrairCriadoEmDoId,
   filtrarConsumidores,
   filtrarStreams,
+  formatarDuracaoMs,
   listarConsumidores,
   mapMonitorResponseToData,
+  montarDetalheMonitor,
   ordenarConsumidores,
   percentual,
 } from './utils'
@@ -147,6 +153,112 @@ describe('stream-monitor utils', () => {
   it('percentual deve calcular a fatia de pendentes sobre o total', () => {
     expect(percentual(9, 34)).toBe(26.5)
     expect(percentual(0, 0)).toBe(0)
+  })
+
+  describe('detalhe real sob demanda (pending-messages/get e entries/get)', () => {
+    it('chaveDetalheMonitor deve identificar a linha sem ambiguidade', () => {
+      expect(
+        chaveDetalheMonitor(
+          'pedidos:criados',
+          'processamento-pedidos',
+          'worker-pedidos-1',
+        ),
+      ).toBe(
+        JSON.stringify([
+          'pedidos:criados',
+          'processamento-pedidos',
+          'worker-pedidos-1',
+        ]),
+      )
+      // Mesmo consumidor em outro grupo é outra linha.
+      expect(
+        chaveDetalheMonitor(
+          'pedidos:criados',
+          'processamento-pedidos',
+          'worker-pedidos-1',
+        ),
+      ).not.toBe(
+        chaveDetalheMonitor(
+          'pedidos:criados',
+          'auditoria',
+          'worker-pedidos-1',
+        ),
+      )
+    })
+
+    it('extrairCriadoEmDoId deve derivar a criação do ID da stream', () => {
+      expect(extrairCriadoEmDoId('1764719880000-0')).toBe(
+        '2025-12-02T23:58:00.000Z',
+      )
+      expect(extrairCriadoEmDoId('invalido')).toBeNull()
+      expect(extrairCriadoEmDoId('')).toBeNull()
+    })
+
+    it('formatarDuracaoMs deve formatar o tempo ocioso da PEL', () => {
+      expect(formatarDuracaoMs(850)).toBe('850 ms')
+      expect(formatarDuracaoMs(22442)).toBe('22,4 s')
+      expect(formatarDuracaoMs(210000)).toBe('3,5 min')
+      expect(formatarDuracaoMs(7200000)).toBe('2,0 h')
+    })
+
+    it('montarDetalheMonitor deve marcar como em processamento só as recentes que estão na PEL', () => {
+      const detalhe = montarDetalheMonitor(
+        [
+          {
+            id: '1764719880000-0',
+            consumidor: 'worker-pedidos-1',
+            ociosoMs: 22442,
+            entregas: 2,
+          },
+        ],
+        [
+          {
+            id: '1764719880000-0',
+            payload: { pedido: '123', valor: 42 },
+          },
+          {
+            id: '1764720120000-0',
+            payload: { pedido: '125', valor: 10 },
+          },
+        ],
+      )
+
+      expect(detalhe.pendentes).toEqual([
+        {
+          id: '1764719880000-0',
+          consumidor: 'worker-pedidos-1',
+          ociosoMs: 22442,
+          entregas: 2,
+          criadoEm: '2025-12-02T23:58:00.000Z',
+        },
+      ])
+      expect(detalhe.recentes).toEqual([
+        {
+          id: '1764719880000-0',
+          payload: { pedido: '123', valor: 42 },
+          criadoEm: '2025-12-02T23:58:00.000Z',
+          emProcessamento: true,
+        },
+        {
+          id: '1764720120000-0',
+          payload: { pedido: '125', valor: 10 },
+          criadoEm: '2025-12-03T00:02:00.000Z',
+          emProcessamento: false,
+        },
+      ])
+    })
+
+    it('montarDetalheMonitor com listas vazias deve devolver detalhe vazio', () => {
+      expect(montarDetalheMonitor([], [])).toEqual({
+        pendentes: [],
+        recentes: [],
+      })
+    })
+
+    it('os tamanhos padrão do detalhe devem ser 20 recentes e 100 pendentes', () => {
+      expect(DETALHE_RECENTES_PADRAO).toBe(20)
+      expect(DETALHE_PENDENTES_PADRAO).toBe(100)
+    })
   })
 
   describe('resposta da API real (POST streams/monitor/get)', () => {

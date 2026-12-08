@@ -1,8 +1,11 @@
 import React from 'react'
 import { fireEvent, render } from 'uiSrc/utils/test-utils'
 import { StreamMonitor } from './StreamMonitor'
-import { mapMonitorResponseToData } from './utils'
-import { StreamMonitorApiResponse } from './types'
+import { chaveDetalheMonitor, mapMonitorResponseToData } from './utils'
+import {
+  StreamMonitorApiResponse,
+  StreamMonitorDetalheEstado,
+} from './types'
 
 // Resposta da API real para o cenário do guia, já ordenada pelo backend.
 const respostaApi: StreamMonitorApiResponse = {
@@ -203,7 +206,7 @@ describe('StreamMonitor', () => {
       )
     })
 
-    it('should show the on-demand detail note instead of empty message lists', () => {
+    it('should show the on-demand detail note when no detail loader is provided', () => {
       const { getByTestId, queryByTestId } = render(
         <StreamMonitor apiData={apiData} />,
       )
@@ -214,6 +217,178 @@ describe('StreamMonitor', () => {
         getByTestId('stream-monitor-detalhe-sob-demanda'),
       ).toBeInTheDocument()
       expect(queryByTestId('mensagem-1764719880000-0')).not.toBeInTheDocument()
+    })
+
+    describe('detalhe real sob demanda (pending-messages/get e entries/get)', () => {
+      const chaveWorker1 = chaveDetalheMonitor(
+        'pedidos:criados',
+        'processamento-pedidos',
+        'worker-pedidos-1',
+      )
+      // PEL de worker-pedidos-1 (1 entrada) e as 2 entradas recentes da
+      // stream pedidos:criados, uma delas na PEL.
+      const detalheWorker1: StreamMonitorDetalheEstado = {
+        carregando: false,
+        erro: '',
+        dados: {
+          pendentes: [
+            {
+              id: '1764719880000-0',
+              consumidor: 'worker-pedidos-1',
+              ociosoMs: 22442,
+              entregas: 2,
+              criadoEm: '2025-12-02T23:58:00.000Z',
+            },
+          ],
+          recentes: [
+            {
+              id: '1764719880000-0',
+              payload: { pedido: '123' },
+              criadoEm: '2025-12-02T23:58:00.000Z',
+              emProcessamento: true,
+            },
+            {
+              id: '1764720120000-0',
+              payload: { pedido: '125' },
+              criadoEm: '2025-12-03T00:02:00.000Z',
+              emProcessamento: false,
+            },
+          ],
+        },
+      }
+
+      it('should request the detail once when expanding a row without a loaded detail', () => {
+        const onCarregarDetalhe = jest.fn()
+        const { getByTestId } = render(
+          <StreamMonitor
+            apiData={apiData}
+            detalhes={{}}
+            onCarregarDetalhe={onCarregarDetalhe}
+          />,
+        )
+
+        fireEvent.click(getByTestId('consumidor-worker-pedidos-1'))
+
+        expect(onCarregarDetalhe).toHaveBeenCalledTimes(1)
+        expect(onCarregarDetalhe).toHaveBeenCalledWith(
+          expect.objectContaining({
+            stream: 'pedidos:criados',
+            contagens: expect.objectContaining({ emProcessamento: 2 }),
+          }),
+        )
+        expect(
+          getByTestId('stream-monitor-detalhe-carregando'),
+        ).toBeInTheDocument()
+      })
+
+      it('should render the real PEL entry and the recent stream entries', () => {
+        const onCarregarDetalhe = jest.fn()
+        const { getByTestId, getByText } = render(
+          <StreamMonitor
+            apiData={apiData}
+            detalhes={{ [chaveWorker1]: detalheWorker1 }}
+            onCarregarDetalhe={onCarregarDetalhe}
+          />,
+        )
+
+        fireEvent.click(getByTestId('consumidor-worker-pedidos-1'))
+
+        // O detalhe já estava carregado: não busca de novo.
+        expect(onCarregarDetalhe).not.toHaveBeenCalled()
+        // A fila do grupo aparece só como contagem (3), sem lista
+        // inventada — os endpoints não a devolvem por mensagem.
+        expect(
+          getByText(/Fila de pendentes do grupo processamento-pedidos:/),
+        ).toBeInTheDocument()
+        // PEL de worker-pedidos-1: ID, ocioso e entregas reais.
+        const pendente = getByTestId('detalhe-pendente-1764719880000-0')
+        expect(pendente.textContent).toContain('Ociosa há 22,4 s')
+        expect(pendente.textContent).toContain('Entregas: 2')
+        // Recentes: payload real e selo só na entrada que está na PEL.
+        const recenteNaPel = getByTestId('detalhe-recente-1764719880000-0')
+        expect(recenteNaPel.textContent).toContain('pedido: 123')
+        expect(recenteNaPel.textContent).toContain('Em processamento')
+        const recenteForaDaPel = getByTestId(
+          'detalhe-recente-1764720120000-0',
+        )
+        expect(recenteForaDaPel.textContent).toContain('pedido: 125')
+        expect(recenteForaDaPel.textContent).not.toContain(
+          'Em processamento',
+        )
+      })
+
+      it('should render the loading state while the detail is being fetched', () => {
+        const { getByTestId } = render(
+          <StreamMonitor
+            apiData={apiData}
+            detalhes={{
+              [chaveWorker1]: {
+                carregando: true,
+                erro: '',
+                dados: null,
+              },
+            }}
+            onCarregarDetalhe={jest.fn()}
+          />,
+        )
+
+        fireEvent.click(getByTestId('consumidor-worker-pedidos-1'))
+
+        expect(
+          getByTestId('stream-monitor-detalhe-carregando'),
+        ).toBeInTheDocument()
+      })
+
+      it('should render the error state with a retry button', () => {
+        const onCarregarDetalhe = jest.fn()
+        const { getByTestId } = render(
+          <StreamMonitor
+            apiData={apiData}
+            detalhes={{
+              [chaveWorker1]: {
+                carregando: false,
+                erro: 'oO',
+                dados: null,
+              },
+            }}
+            onCarregarDetalhe={onCarregarDetalhe}
+          />,
+        )
+
+        fireEvent.click(getByTestId('consumidor-worker-pedidos-1'))
+
+        expect(getByTestId('stream-monitor-detalhe-erro')).toBeInTheDocument()
+        fireEvent.click(
+          getByTestId('stream-monitor-detalhe-tentar-novamente'),
+        )
+
+        expect(onCarregarDetalhe).toHaveBeenCalledTimes(1)
+      })
+
+      it('should render the empty states when the detail has no entries', () => {
+        const { getByTestId, getByText } = render(
+          <StreamMonitor
+            apiData={apiData}
+            detalhes={{
+              [chaveWorker1]: {
+                carregando: false,
+                erro: '',
+                dados: { pendentes: [], recentes: [] },
+              },
+            }}
+            onCarregarDetalhe={jest.fn()}
+          />,
+        )
+
+        fireEvent.click(getByTestId('consumidor-worker-pedidos-1'))
+
+        expect(
+          getByText('Sem mensagens em processamento para este consumidor.'),
+        ).toBeInTheDocument()
+        expect(
+          getByText('Sem mensagens recentes nesta stream.'),
+        ).toBeInTheDocument()
+      })
     })
 
     it('should render the empty state when the API returns no consumers', () => {

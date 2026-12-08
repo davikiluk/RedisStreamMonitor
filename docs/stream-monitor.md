@@ -50,15 +50,43 @@ implementam essa regra.
 
 | Arquivo | Papel |
 | --- | --- |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/types.ts` | Tipos: `StreamMessage`, `StreamConsumer`, `StreamConsumerGroup`, `StreamMonitorStream`, `StreamMonitorData`, `StreamStatusCounts`, `StreamConsumerRow`. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/types.ts` | Tipos: `StreamMessage`, `StreamConsumer`, `StreamConsumerGroup`, `StreamMonitorStream`, `StreamMonitorData`, `StreamStatusCounts`, `StreamConsumerRow`, `StreamMonitorApiData` e os tipos do detalhe real (`StreamMonitorDetalhe`, `StreamMonitorDetalhePendente`, `StreamMonitorDetalheRecente`, `StreamMonitorDetalheEstado`). |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/mock-data.ts` | Dados de exemplo (34 mensagens) e `STREAM_MONITOR_MOCK_DATA`. |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.ts` | Contagens por nível, lista macro (`listarConsumidores`, `ordenarConsumidores`, `filtrarConsumidores`, `encontrarConsumidorSobrecarregado`), busca e formatação. Funções puras, cobertas por teste. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.ts` | Contagens por nível, lista macro (`listarConsumidores`, `ordenarConsumidores`, `filtrarConsumidores`, `encontrarConsumidorSobrecarregado`), busca e formatação. Funções puras, cobertas por teste. Também: `chaveDetalheMonitor`, `extrairCriadoEmDoId`, `formatarDuracaoMs` e `montarDetalheMonitor` (detalhe real). |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.tsx` | Componente React da interface (rótulos em português). |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.spec.tsx` | Teste de renderização, totais, ordenação, selo “Carga alta”, busca e expansão. |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.spec.ts` | Teste das contagens, da lista macro, da ordenação e da busca. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.spec.tsx` | Teste de renderização, totais, ordenação, selo “Carga alta”, busca, expansão (mock e detalhe real) e estados de carregando/erro/vazio do detalhe. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitorView.tsx` | Container que liga o monitor ao Browser: busca o agregado da stream selecionada e o detalhe sob demanda. Não vai no barril do módulo (o slice já importa o barril; exportá-la por ele criaria ciclo) — importe direto deste arquivo. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitorView.spec.tsx` | Teste do container: busca restrita à chave, carregando, fallback para o mock com aviso e detalhe real ao clicar. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.spec.ts` | Teste das contagens, da lista macro, da ordenação e da busca, e do mapeamento do detalhe real. |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/styles.module.scss` | Estilos, seguindo o padrão `styles.module.scss` dos outros módulos, com paleta suave (âmbar, azul e verde) nos modos claro e escuro. |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/index.ts` | Exportações do módulo. |
 | `redisinsight/ui/src/pages/browser/modules/index.ts` | Exporta o `StreamMonitor` junto com `KeyDetails` e `KeyDetailsHeader`. |
+| `redisinsight/ui/src/slices/browser/stream-monitor.ts` | Slice `streamMonitor`: `fetchStreamMonitor` (agregado) e `fetchStreamMonitorDetails` (detalhe sob demanda, ver abaixo). |
+| `redisinsight/ui/src/slices/browser/stream-monitor.spec.ts` | Testes do slice (carregando, sucesso, erro, lista vazia, detalhe). |
+| `redisinsight/ui/src/slices/interfaces/stream.ts` | `StreamViewType.Monitor`: a aba do monitor. |
+| `redisinsight/ui/src/pages/browser/modules/key-details/components/stream-details/stream-tabs/StreamTabs.tsx` | Aba “Monitor” (`browser.stream.tabs.monitor`) ao lado de `Data` e `Groups`. |
+| `redisinsight/ui/src/pages/browser/modules/key-details/components/stream-details/stream-details-body/StreamDetailsBody.tsx` | Renderiza o `StreamMonitorView` quando a vista é `Monitor`. |
+| `redisinsight/ui/src/pages/browser/modules/key-details/components/stream-details/StreamDetails.tsx` | Esconde o botão de adição na aba Monitor (só leitura). |
+| `redisinsight/ui/src/slices/browser/stream.ts` | `refreshStream` recarrega o agregado quando a vista é `Monitor`. |
+| `redisinsight/ui/src/constants/keys.ts` | Entrada `Monitor` em `STREAM_ADD_ACTION` (só para completar o `Record`; o botão fica escondido). |
+| `redisinsight/ui/src/i18n/locales/en.json` | Rótulo `browser.stream.tabs.monitor` (“Monitor”; os demais idiomas usam o fallback para o inglês). |
+
+## Onde aparece no Browser
+
+O monitor é uma aba dos detalhes de uma stream, seguindo o padrão das
+abas existentes (`Stream Data`, `Consumer Groups`):
+
+**Browser → selecione uma chave do tipo Stream → aba “Monitor”.**
+
+Ao abrir a aba, o `StreamMonitorView` busca o agregado restrito à
+stream selecionada (`fetchStreamMonitor({ keys: [chave] })`) e exibe a
+visão macro por consumidor com os dados reais — mesmas ordenação,
+selo “Carga alta”, busca e barras da tela de exemplo. Sem dados reais
+(API indisponível ou erro), a aba exibe os dados de exemplo com um
+aviso (`stream-monitor-view-erro` / `stream-monitor-view-mock`); o mock
+é o fallback, nunca dado real. Atualizar a chave recarrega o agregado
+(`refreshStream`); o botão de adição da stream fica escondido nessa
+aba, porque o Monitor é só leitura.
 
 Uso:
 
@@ -83,8 +111,8 @@ módulo `redisinsight/api/src/modules/browser/stream/`:
 | `services/stream-monitor.service.ts` | `StreamMonitorService`: monta as linhas, deriva as contagens por grupo, ordena e marca o sobrecarregado. Funções puras (`compararLinhas`, `ordenarLinhas`, `encontrarSobrecarregado`) testáveis. |
 | `services/stream-monitor.service.spec.ts` | Testes do serviço com o cenário do guia (ver abaixo). |
 | `dto/get.stream-monitor.dto.ts` | `GetStreamMonitorDto`, `StreamMonitorConsumerRowDto`, `StreamMonitorTotalsDto`, `GetStreamMonitorResponse`. |
-| `redisinsight/ui/src/slices/browser/stream-monitor.ts` | Slice `streamMonitor` + thunk `fetchStreamMonitor`: busca o agregado via `apiService`, adapta com `mapMonitorResponseToData` e grava linhas, sobrecarregado e totais no estado. |
-| `redisinsight/ui/src/slices/browser/stream-monitor.spec.ts` | Testes do slice (carregando, sucesso, erro, lista vazia). |
+| `redisinsight/ui/src/slices/browser/stream-monitor.ts` | Slice `streamMonitor` + thunk `fetchStreamMonitor`: busca o agregado via `apiService`, adapta com `mapMonitorResponseToData` e grava linhas, sobrecarregado e totais no estado. Também o thunk `fetchStreamMonitorDetails` (detalhe sob demanda, ver “Detalhe ao clicar”). |
+| `redisinsight/ui/src/slices/browser/stream-monitor.spec.ts` | Testes do slice (carregando, sucesso, erro, lista vazia, detalhe). |
 
 Requisição:
 
@@ -172,15 +200,59 @@ mock, porque nas linhas da API as `processadas` são o total do grupo
 ### Detalhe ao clicar (sob demanda)
 
 O agregado devolve **contagens, não payloads**. Ao clicar num
-consumidor com dados reais, o detalhe mostra uma nota de “detalhe sob
-demanda”: a fila do grupo e as mensagens recentes continuam nos
-endpoints existentes e são buscadas só para aquele consumidor:
+consumidor com dados reais, o componente chama `onCarregarDetalhe` uma
+vez e o `StreamMonitorView` busca o detalhe com o thunk
+`fetchStreamMonitorDetails` (slice `uiSrc/slices/browser/stream-monitor`),
+em paralelo, nos dois endpoints existentes do módulo de streams — sem
+tocar no slice de stream, para não interferir nas abas de dados/grupos
+da mesma chave:
 
 - `POST streams/consumer-groups/consumers/pending-messages/get`
-  (fila da PEL do consumidor, com ID, idle e entregas — sem payload);
-- `POST streams/entries/get` (payloads via `XRANGE`).
+  (`ApiEndpoints.STREAMS_CONSUMERS_MESSAGES_GET`): a PEL do consumidor
+  — ID, consumidor, `idle` (ms desde a última entrega) e `delivered`
+  (quantas vezes foi entregue). Não devolve payload. O corpo é
+  `{ keyName, groupName, consumerName, start: '-', end: '+', count: 100 }`.
+- `POST streams/entries/get` (`ApiEndpoints.STREAMS_ENTRIES_GET`):
+  as 20 entradas mais recentes da stream (`sortOrder: DESC`) — ID e
+  campos do payload. A criação de cada entrada é derivada do próprio ID
+  (`<ms>-<seq>`, ver `extrairCriadoEmDoId`).
 
-Ligar essa busca ao clique é o próximo passo (ver “O que falta”).
+O detalhe mostra, com estados de carregando, erro (com botão “Tentar
+novamente”) e vazio:
+
+- **Fila de pendentes do grupo: só a contagem.** A fila de pendentes do
+  grupo (mensagens nunca entregues a nenhum consumidor) não tem
+  listagem por mensagem nestes endpoints — o Redis só expõe a contagem
+  dela (`XPENDING`/`XINFO GROUPS`), que já está em
+  `contagens.pendentes` da linha. O detalhe exibe essa contagem com a
+  explicação, sem inventar uma lista.
+- **Em processamento — PEL do consumidor:** cada entrada com ID, selo
+  “Em processamento”, criação (do ID), tempo ocioso formatado
+  (`formatarDuracaoMs`) e número de entregas. Vazio: “Sem mensagens em
+  processamento para este consumidor.”
+- **Mensagens recentes da stream:** cada entrada com ID, payload
+  (campos `nome: valor`) e criação (do ID). Só as entradas cujo ID está
+  na PEL do consumidor ganham o selo “Em processamento”; para as demais,
+  estes dois endpoints não dizem se já foram confirmadas com XACK ou se
+  ainda não foram entregues — a tela diz isso, em vez de classificar.
+  Vazio: “Sem mensagens recentes nesta stream.”
+
+Os detalhes ficam no estado do slice (`state.detalhes`, indexado pela
+chave de `chaveDetalheMonitor(stream, grupo, consumidor)`), então cada
+linha é buscada no máximo uma vez por abertura — reexpandir reusa o
+dado carregado, e o erro de uma linha não afeta as outras nem a lista.
+Sem `onCarregarDetalhe` (uso avulso do componente fora do Browser), o
+detalhe real mostra a nota de “detalhe sob demanda” anterior.
+
+Para testar contra um Redis real, reproduza os dados do guia, abra a
+stream `pedidos:criados` no Browser e clique na aba “Monitor”: expanda
+`worker-pedidos-1` e confira a PEL (2 entradas: os IDs das mensagens
+entregues a ele e ainda sem XACK, com `idle` e `delivered` do
+`XPENDING`) e as entradas recentes com os payloads do `XRANGE`. O
+critério de pronto: nenhum ID, payload, tempo ou status exibido é
+inventado — tudo o que aparece veio de um dos dois endpoints (ou é
+derivado do ID, ou é a contagem da fila do grupo, já vinda do
+agregado).
 
 ### Regenerar o apiClient
 
@@ -270,9 +342,8 @@ return <StreamMonitor /> // fallback: dados de exemplo
 ```
 
 O mock (`mock-data.ts`) fica como fallback e como fixture dos testes;
-não é removido. O componente ainda não está montado em nenhuma página
-do Browser — renderizá-lo numa página/rota/menu é o próximo passo
-(ver “O que falta”).
+não é removido. O componente é renderizado no Browser como a aba
+“Monitor” dos detalhes de uma stream (ver “Onde aparece no Browser”).
 
 ### Testar com um Redis real (dados do guia)
 
@@ -304,12 +375,6 @@ muda nenhuma pendente.
 
 ## O que falta
 
-- **Renderizar o componente** numa página/rota/menu do Browser
-  (hoje ele só existe e é exportado; nenhuma tela o mostra).
-- **Detalhe sob demanda ao clicar**: buscar a fila do grupo e as
-  mensagens recentes nos endpoints existentes
-  (`pending-messages/get` e `entries/get`) e exibir no detalhe do
-  consumidor com dados reais.
 - **Merge do PR nº 1** na `main` e **sincronização do fork** com o
   upstream — decisões pendentes do Davi, fora deste passo.
 - **Regenerar o apiClient** (`npm run generate:api-client`) com a API
@@ -321,6 +386,7 @@ muda nenhuma pendente.
 npx jest redisinsight/ui/src/pages/browser/modules/stream-monitor --no-coverage
 npx jest redisinsight/api/src/modules/browser/stream/services/stream-monitor.service.spec.ts --no-coverage
 npx jest redisinsight/ui/src/slices/browser/stream-monitor.spec.ts --no-coverage
+npx jest redisinsight/ui/src/pages/browser/modules/key-details/components/stream-details --no-coverage
 ```
 
 - `utils.spec.ts` verifica os totais do mock (9/6/19/34), a contagem do
@@ -336,7 +402,16 @@ npx jest redisinsight/ui/src/slices/browser/stream-monitor.spec.ts --no-coverage
   expansão de `worker-pedidos-1` com as mensagens dele e a fila de
   pendentes do grupo. Com `apiData`, verifica as linhas na ordem do
   backend, os totais da API (9/6/29/44), o selo “Carga alta” vindo da
-  API, a nota de detalhe sob demanda e o estado vazio.
+  API, a nota de detalhe sob demanda (quando não há `onCarregarDetalhe`),
+  o estado vazio e o detalhe real: o clique chama `onCarregarDetalhe`
+  uma vez, o estado de carregando, a PEL e as entradas recentes com
+  payload (selo “Em processamento” só na entrada que está na PEL), o
+  erro com botão de nova tentativa e os estados vazios.
+- `StreamMonitorView.spec.tsx` verifica o container: a busca do agregado
+  restrita à chave selecionada (`keys: ['pedidos:criados']`), o estado de
+  carregando, o fallback para o mock com aviso quando a API falha e o
+  detalhe real ao clicar, vindo de `pending-messages/get` e
+  `entries/get`.
 - `stream-monitor.service.spec.ts` (API) verifica o cenário do guia
   nos dois caminhos de derivação (com `entries-read`/`lag` e com o
   fallback por `XRANGE`): linhas ordenadas, totais 9/6/29,
@@ -349,4 +424,10 @@ npx jest redisinsight/ui/src/slices/browser/stream-monitor.spec.ts --no-coverage
 - `stream-monitor.spec.ts` (slice da UI) verifica os redutores
   (carregando, sucesso, erro) e o thunk `fetchStreamMonitor`:
   busca o agregado, mapeia a resposta, envia `keys` quando pedidas,
-  estado vazio e erro da API.
+  estado vazio e erro da API. Verifica também `fetchStreamMonitorDetails`:
+  chama `pending-messages/get` e `entries/get`, mapeia a PEL (ID,
+  consumidor, ocioso, entregas) e as recentes (payload decodificado,
+  `emProcessamento` só na PEL) e guarda o erro por linha quando a API
+  falha.
+- Os testes de `key-details/components/stream-details` cobrem as abas e
+  o corpo dos detalhes da stream, incluindo a nova aba “Monitor”.

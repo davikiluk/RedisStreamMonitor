@@ -1,7 +1,12 @@
 import { apiService } from 'uiSrc/services'
 import { store } from 'uiSrc/slices/store'
+import { stringToBuffer } from 'uiSrc/utils'
 import streamMonitorReducer, {
   fetchStreamMonitor,
+  fetchStreamMonitorDetails,
+  loadMonitorDetails,
+  loadMonitorDetailsFailure,
+  loadMonitorDetailsSuccess,
   loadStreamMonitor,
   loadStreamMonitorFailure,
   loadStreamMonitorSuccess,
@@ -9,7 +14,10 @@ import streamMonitorReducer, {
   streamMonitorSelector,
   initialState,
 } from './stream-monitor'
-import { StreamMonitorApiResponse } from 'uiSrc/pages/browser/modules/stream-monitor'
+import {
+  StreamMonitorApiResponse,
+  chaveDetalheMonitor,
+} from 'uiSrc/pages/browser/modules/stream-monitor'
 
 // Resposta da API real para o cenário do guia, já ordenada pelo backend.
 const respostaApi: StreamMonitorApiResponse = {
@@ -170,5 +178,194 @@ describe('stream-monitor slice', () => {
     expect(state.loading).toBe(false)
     expect(state.error).not.toBe('')
     expect(state.data).toBeNull()
+  })
+
+  describe('detalhe real sob demanda (fetchStreamMonitorDetails)', () => {
+    const chaveWorker1 = chaveDetalheMonitor(
+      'pedidos:criados',
+      'processamento-pedidos',
+      'worker-pedidos-1',
+    )
+
+    // PEL de worker-pedidos-1 e as 2 entradas recentes da stream
+    // pedidos:criados, como os endpoints existentes devolvem (buffers).
+    const mockPostDetalhe = (url: string) => {
+      if (url.includes('pending-messages/get')) {
+        return Promise.resolve({
+          data: [
+            {
+              id: '1764719880000-0',
+              consumerName: stringToBuffer('worker-pedidos-1'),
+              idle: 22442,
+              delivered: 2,
+            },
+          ],
+          status: 200,
+        } as any)
+      }
+
+      if (url.includes('streams/entries/get')) {
+        return Promise.resolve({
+          data: {
+            total: 2,
+            keyName: stringToBuffer('pedidos:criados'),
+            lastGeneratedId: '1764720120000-0',
+            firstEntry: { id: '1764719880000-0', fields: [] },
+            lastEntry: { id: '1764720120000-0', fields: [] },
+            entries: [
+              {
+                id: '1764720120000-0',
+                fields: [
+                  {
+                    name: stringToBuffer('pedido'),
+                    value: stringToBuffer('125'),
+                  },
+                ],
+              },
+              {
+                id: '1764719880000-0',
+                fields: [
+                  {
+                    name: stringToBuffer('pedido'),
+                    value: stringToBuffer('123'),
+                  },
+                ],
+              },
+            ],
+          },
+          status: 200,
+        } as any)
+      }
+
+      return Promise.reject(new Error(`unexpected url ${url}`))
+    }
+
+    it('loadMonitorDetails should set loading for the row key', () => {
+      const state = streamMonitorReducer(
+        initialState,
+        loadMonitorDetails(chaveWorker1),
+      )
+
+      expect(state.detalhes[chaveWorker1]).toEqual({
+        carregando: true,
+        erro: '',
+        dados: null,
+      })
+    })
+
+    it('loadMonitorDetailsSuccess should store the mapped detail', () => {
+      const state = streamMonitorReducer(
+        {
+          ...initialState,
+          detalhes: {
+            [chaveWorker1]: { carregando: true, erro: '', dados: null },
+          },
+        },
+        loadMonitorDetailsSuccess({
+          chave: chaveWorker1,
+          dados: { pendentes: [], recentes: [] },
+        }),
+      )
+
+      expect(state.detalhes[chaveWorker1]).toEqual({
+        carregando: false,
+        erro: '',
+        dados: { pendentes: [], recentes: [] },
+      })
+    })
+
+    it('loadMonitorDetailsFailure should store the error for the row key', () => {
+      const state = streamMonitorReducer(
+        {
+          ...initialState,
+          detalhes: {
+            [chaveWorker1]: { carregando: true, erro: '', dados: null },
+          },
+        },
+        loadMonitorDetailsFailure({ chave: chaveWorker1, erro: 'oO' }),
+      )
+
+      expect(state.detalhes[chaveWorker1]).toEqual({
+        carregando: false,
+        erro: 'oO',
+        dados: null,
+      })
+    })
+
+    it('fetchStreamMonitorDetails should load the PEL and the recent entries', async () => {
+      jest.spyOn(apiService, 'post').mockImplementation(mockPostDetalhe)
+
+      await store.dispatch<any>(
+        fetchStreamMonitorDetails({
+          stream: 'pedidos:criados',
+          grupo: 'processamento-pedidos',
+          consumidor: 'worker-pedidos-1',
+        }),
+      )
+
+      expect(apiService.post).toHaveBeenCalledWith(
+        expect.stringContaining('pending-messages/get'),
+        expect.objectContaining({ start: '-', end: '+', count: 100 }),
+        expect.anything(),
+      )
+      expect(apiService.post).toHaveBeenCalledWith(
+        expect.stringContaining('streams/entries/get'),
+        expect.objectContaining({
+          start: '-',
+          end: '+',
+          count: 20,
+          sortOrder: 'DESC',
+        }),
+        expect.anything(),
+      )
+
+      const state = streamMonitorSelector(store.getState())
+      const detalhe = state.detalhes[chaveWorker1]
+      expect(detalhe.carregando).toBe(false)
+      expect(detalhe.erro).toBe('')
+      // PEL: ID, consumidor, ocioso e entregas reais.
+      expect(detalhe.dados?.pendentes).toEqual([
+        {
+          id: '1764719880000-0',
+          consumidor: 'worker-pedidos-1',
+          ociosoMs: 22442,
+          entregas: 2,
+          criadoEm: '2025-12-02T23:58:00.000Z',
+        },
+      ])
+      // Recentes: payload decodificado; só a entrada da PEL é marcada
+      // como em processamento.
+      expect(detalhe.dados?.recentes).toEqual([
+        {
+          id: '1764720120000-0',
+          payload: { pedido: '125' },
+          criadoEm: '2025-12-03T00:02:00.000Z',
+          emProcessamento: false,
+        },
+        {
+          id: '1764719880000-0',
+          payload: { pedido: '123' },
+          criadoEm: '2025-12-02T23:58:00.000Z',
+          emProcessamento: true,
+        },
+      ])
+    })
+
+    it('fetchStreamMonitorDetails should store the error for the row key when the API fails', async () => {
+      jest.spyOn(apiService, 'post').mockRejectedValue(new Error('oO'))
+
+      await store.dispatch<any>(
+        fetchStreamMonitorDetails({
+          stream: 'pedidos:criados',
+          grupo: 'processamento-pedidos',
+          consumidor: 'worker-pedidos-1',
+        }),
+      )
+
+      const state = streamMonitorSelector(store.getState())
+      expect(state.detalhes[chaveWorker1].carregando).toBe(false)
+      expect(state.detalhes[chaveWorker1].erro).not.toBe('')
+      expect(state.detalhes[chaveWorker1].dados).toBeNull()
+    })
   })
 })

@@ -1,20 +1,23 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { STREAM_MONITOR_MOCK_DATA } from './mock-data'
 import {
   StreamConsumerRow,
   StreamMessage,
   StreamMonitorApiData,
   StreamMonitorData,
+  StreamMonitorDetalheEstado,
   StreamStatusCounts,
 } from './types'
 import {
   STATUS_DESCRIPTIONS,
   STATUS_LABELS,
+  chaveDetalheMonitor,
   contarGrupo,
   encontrarConsumidorSobrecarregado,
   encontrarLinhaSobrecarregada,
   filtrarConsumidores,
   formatarDataHora,
+  formatarDuracaoMs,
   formatarPayload,
   listarConsumidores,
   ordenarConsumidores,
@@ -32,10 +35,25 @@ export interface StreamMonitorProps {
    * Dados reais de `POST streams/monitor/get`, já adaptados por
    * `mapMonitorResponseToData`. Quando informado, tem prioridade sobre
    * `data`: a lista usa as linhas da API (já ordenadas) e os totais da
-   * API. O detalhe (fila do grupo e mensagens recentes) ainda não vem no
-   * agregado e é exibido como "sob demanda" — ver `detalheSobDemanda`.
+   * API. O detalhe (PEL do consumidor e mensagens recentes) é buscado
+   * sob demanda ao expandir a linha — ver `detalhes` e
+   * `onCarregarDetalhe`.
    */
   apiData?: StreamMonitorApiData
+  /**
+   * Detalhes reais já buscados, um por linha, indexados pela chave de
+   * `chaveDetalheMonitor(stream, grupo, consumidor)`. Só usado com
+   * `apiData`. Sem entrada para a linha expandida, o componente chama
+   * `onCarregarDetalhe` uma vez ao expandir.
+   */
+  detalhes?: Record<string, StreamMonitorDetalheEstado>
+  /**
+   * Chamado ao expandir uma linha com dados reais sem detalhe carregado.
+   * O responsável (em geral `StreamMonitorView`) busca o detalhe com
+   * `fetchStreamMonitorDetails` e devolve o resultado em `detalhes`.
+   * Sem ele, o detalhe real mostra a nota de “detalhe sob demanda”.
+   */
+  onCarregarDetalhe?: (linha: StreamConsumerRow) => void
 }
 
 const Contagens = ({
@@ -118,24 +136,196 @@ const MensagemItem = ({ mensagem }: { mensagem: StreamMessage }) => (
   </li>
 )
 
+/**
+ * Detalhe real de um consumidor (dados da API): a PEL do consumidor e
+ * as mensagens recentes da stream, buscadas sob demanda. Mostra só o
+ * que os endpoints devolveram — IDs, payloads, tempo ocioso e entregas —
+ * com estados de carregando, erro (com nova tentativa) e vazio. A fila
+ * de pendentes do grupo (mensagens nunca entregues) não tem listagem por
+ * mensagem nestes endpoints: só a contagem dela é exibida, na caixa
+ * abaixo, sem inventar uma lista.
+ */
+const DetalheReal = ({
+  linha,
+  detalhe,
+  onCarregarDetalhe,
+}: {
+  linha: StreamConsumerRow
+  detalhe?: StreamMonitorDetalheEstado
+  onCarregarDetalhe?: (linha: StreamConsumerRow) => void
+}) => {
+  if (!detalhe || detalhe.carregando) {
+    return (
+      <p
+        className={styles.empty}
+        data-testid="stream-monitor-detalhe-carregando"
+      >
+        Carregando detalhes de {linha.consumidor.nome}…
+      </p>
+    )
+  }
+
+  if (detalhe.erro) {
+    return (
+      <div>
+        <p
+          className={styles.empty}
+          data-testid="stream-monitor-detalhe-erro"
+        >
+          Não foi possível carregar os detalhes de{' '}
+          {linha.consumidor.nome}: {detalhe.erro}
+        </p>
+        <button
+          type="button"
+          className={styles.retryButton}
+          data-testid="stream-monitor-detalhe-tentar-novamente"
+          onClick={() => onCarregarDetalhe?.(linha)}
+        >
+          Tentar novamente
+        </button>
+      </div>
+    )
+  }
+
+  const dados = detalhe.dados ?? { pendentes: [], recentes: [] }
+
+  return (
+    <>
+      <div className={styles.pendingQueue}>
+        <h4 className={styles.pendingQueueTitle}>
+          Fila de pendentes do grupo {linha.grupo.nome}:{' '}
+          {linha.contagens.pendentes}
+        </h4>
+        <p className={styles.detailNote}>
+          São as mensagens da stream que ainda não foram entregues a nenhum
+          consumidor. Os endpoints existentes não devolvem essa fila
+          mensagem por mensagem — só a contagem dela, que já está na linha
+          acima — então aqui aparece só o total.
+        </p>
+      </div>
+
+      <div data-testid="stream-monitor-detalhe-pendentes">
+        <h4 className={styles.detailsTitle}>
+          Em processamento — PEL de {linha.consumidor.nome} (
+          {dados.pendentes.length})
+        </h4>
+        {dados.pendentes.length === 0 ? (
+          <p className={styles.empty}>
+            Sem mensagens em processamento para este consumidor.
+          </p>
+        ) : (
+          <ul className={styles.messageList}>
+            {dados.pendentes.map((entrada) => (
+              <li
+                key={entrada.id}
+                className={styles.message}
+                data-testid={`detalhe-pendente-${entrada.id}`}
+              >
+                <span className={styles.messageId}>{entrada.id}</span>
+                <span className={styles.messageMeta}>
+                  <span
+                    className={`${styles.badge} ${styles.badgeProcessing}`}
+                    title={STATUS_DESCRIPTIONS['em processamento']}
+                  >
+                    {STATUS_LABELS['em processamento']}
+                  </span>
+                  <span>
+                    Criada: {formatarDataHora(entrada.criadoEm)}
+                  </span>
+                  <span>
+                    Ociosa há {formatarDuracaoMs(entrada.ociosoMs)}
+                  </span>
+                  <span>
+                    Entregas: {entrada.entregas}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div data-testid="stream-monitor-detalhe-recentes">
+        <h4 className={styles.detailsTitle}>
+          Mensagens recentes da stream {linha.stream} (
+          {dados.recentes.length})
+        </h4>
+        {dados.recentes.length === 0 ? (
+          <p className={styles.empty}>
+            Sem mensagens recentes nesta stream.
+          </p>
+        ) : (
+          <ul className={styles.messageList}>
+            {dados.recentes.map((entrada) => (
+              <li
+                key={entrada.id}
+                className={styles.message}
+                data-testid={`detalhe-recente-${entrada.id}`}
+              >
+                <span className={styles.messageId}>{entrada.id}</span>
+                <span className={styles.messagePayload}>
+                  {formatarPayload(entrada.payload)}
+                </span>
+                <span className={styles.messageMeta}>
+                  {entrada.emProcessamento && (
+                    <span
+                      className={`${styles.badge} ${styles.badgeProcessing}`}
+                      title={STATUS_DESCRIPTIONS['em processamento']}
+                    >
+                      {STATUS_LABELS['em processamento']}
+                    </span>
+                  )}
+                  <span>
+                    Criada: {formatarDataHora(entrada.criadoEm)}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className={styles.detailNote}>
+          Só as entradas marcadas “Em processamento” estão na PEL deste
+          consumidor. Para as demais, estes endpoints não dizem se já foram
+          confirmadas com XACK ou se ainda não foram entregues.
+        </p>
+      </div>
+    </>
+  )
+}
+
 const ConsumidorLinha = ({
   linha,
   cargaAlta,
   detalheSobDemanda = false,
+  detalhe,
+  onCarregarDetalhe,
 }: {
   linha: StreamConsumerRow
   cargaAlta: boolean
   /**
    * Verdadeiro quando a linha veio da API real: o agregado devolve
-   * contagens, não payloads, então a fila do grupo e as mensagens
-   * recentes não estão carregadas — o detalhe é buscado sob demanda nos
-   * endpoints existentes e, nesta versão, é exibido como nota.
+   * contagens, não payloads, então a PEL do consumidor e as mensagens
+   * recentes são buscadas sob demanda nos endpoints existentes
+   * (`pending-messages/get` e `entries/get`) ao expandir a linha.
    */
   detalheSobDemanda?: boolean
+  detalhe?: StreamMonitorDetalheEstado
+  onCarregarDetalhe?: (linha: StreamConsumerRow) => void
 }) => {
   const [expandido, setExpandido] = useState<boolean>(false)
   const { consumidor, grupo } = linha
   const contagensGrupo = contarGrupo(grupo)
+
+  useEffect(() => {
+    if (
+      expandido &&
+      detalheSobDemanda &&
+      !detalhe &&
+      onCarregarDetalhe
+    ) {
+      onCarregarDetalhe(linha)
+    }
+  }, [expandido, detalheSobDemanda, detalhe, onCarregarDetalhe, linha])
 
   return (
     <div className={styles.consumer}>
@@ -186,16 +376,24 @@ const ConsumidorLinha = ({
           </dl>
 
           {detalheSobDemanda ? (
-            <p
-              className={styles.empty}
-              data-testid="stream-monitor-detalhe-sob-demanda"
-            >
-              Detalhe sob demanda: a fila do grupo e as mensagens recentes
-              são buscadas nos endpoints existentes
-              (pending-messages/get e entries/get) e ainda não estão
-              ligadas a esta tela. As contagens acima já são os dados reais
-              do Redis.
-            </p>
+            onCarregarDetalhe ? (
+              <DetalheReal
+                linha={linha}
+                detalhe={detalhe}
+                onCarregarDetalhe={onCarregarDetalhe}
+              />
+            ) : (
+              <p
+                className={styles.empty}
+                data-testid="stream-monitor-detalhe-sob-demanda"
+              >
+                Detalhe sob demanda: a PEL do consumidor e as mensagens
+                recentes são buscadas nos endpoints existentes
+                (pending-messages/get e entries/get) quando esta tela é
+                ligada ao `fetchStreamMonitorDetails`. As contagens acima
+                já são os dados reais do Redis.
+              </p>
+            )
           ) : (
             <>
               <div className={styles.groupTotals}>
@@ -245,6 +443,8 @@ const ConsumidorLinha = ({
 const StreamMonitor = ({
   data = STREAM_MONITOR_MOCK_DATA,
   apiData,
+  detalhes,
+  onCarregarDetalhe,
 }: StreamMonitorProps) => {
   const [busca, setBusca] = useState<string>('')
 
@@ -369,6 +569,18 @@ const StreamMonitor = ({
               linha={linha}
               cargaAlta={ehSobrecarregado(linha)}
               detalheSobDemanda={dadosReais}
+              detalhe={
+                dadosReais
+                  ? detalhes?.[
+                      chaveDetalheMonitor(
+                        linha.stream,
+                        linha.grupo.nome,
+                        linha.consumidor.nome,
+                      )
+                    ]
+                  : undefined
+              }
+              onCarregarDetalhe={dadosReais ? onCarregarDetalhe : undefined}
             />
           ))}
         </div>

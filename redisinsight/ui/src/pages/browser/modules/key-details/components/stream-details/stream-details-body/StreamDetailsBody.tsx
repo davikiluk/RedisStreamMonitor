@@ -25,6 +25,7 @@ import RangeFilter from 'uiSrc/components/range-filter'
 import { ProgressBarLoader } from 'uiSrc/components/base/display'
 import { Col } from 'uiSrc/components/base/layout/flex'
 import { GetStreamEntriesResponse } from 'apiClient'
+import { StreamMonitorView } from 'uiSrc/pages/browser/modules/stream-monitor/StreamMonitorView'
 
 import ConsumersViewWrapper from '../consumers-view'
 import GroupsViewWrapper from '../groups-view'
@@ -231,6 +232,7 @@ const StreamDetailsBody = (props: Props) => {
       {viewType === StreamViewType.Messages && (
         <MessagesViewWrapper {...props} />
       )}
+      {viewType === StreamViewType.Monitor && <StreamMonitorView />}
     </Col>
   )
 }

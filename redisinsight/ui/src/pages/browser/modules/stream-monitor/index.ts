@@ -1,6 +1,9 @@
 export { StreamMonitor } from './StreamMonitor'
 export { STREAM_MONITOR_MOCK_DATA } from './mock-data'
 export {
+  DETALHE_PENDENTES_PADRAO,
+  DETALHE_RECENTES_PADRAO,
+  chaveDetalheMonitor,
   contarConsumidor,
   contarGrupo,
   contarLinhaConsumidor,
@@ -8,10 +11,13 @@ export {
   contarTodos,
   encontrarConsumidorSobrecarregado,
   encontrarLinhaSobrecarregada,
+  extrairCriadoEmDoId,
   filtrarConsumidores,
   filtrarStreams,
+  formatarDuracaoMs,
   listarConsumidores,
   mapMonitorResponseToData,
+  montarDetalheMonitor,
   ordenarConsumidores,
 } from './utils'
 export type {
@@ -25,6 +31,10 @@ export type {
   StreamMonitorApiResponse,
   StreamMonitorApiRow,
   StreamMonitorData,
+  StreamMonitorDetalhe,
+  StreamMonitorDetalheEstado,
+  StreamMonitorDetalhePendente,
+  StreamMonitorDetalheRecente,
   StreamMonitorStream,
   StreamStatusCounts,
 } from './types'

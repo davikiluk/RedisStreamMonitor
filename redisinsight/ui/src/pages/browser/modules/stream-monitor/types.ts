@@ -129,3 +129,66 @@ export interface StreamMonitorApiData {
   totalConsumidores: number
   sobrecarregado: string | null
 }
+
+/**
+ * Uma entrada da PEL de um consumidor (`POST
+ * streams/consumer-groups/consumers/pending-messages/get`): o que a API
+ * devolve de verdade — ID, consumidor, tempo ocioso (ms desde a última
+ * entrega) e quantas vezes foi entregue. O endpoint não devolve payload:
+ * o payload vem de `entries/get` (ver `StreamMonitorDetalheRecente`).
+ *
+ * `criadoEm` é derivado do próprio ID (`<milissegundos>-<sequência>`,
+ * o formato de ID de stream do Redis) e pode ser null quando o ID não
+ * segue esse formato. `entregueEm`/`processadoEm` não existem aqui: a
+ * última entrega é `agora − ociosoMs`, então a tela mostra o tempo
+ * ocioso em vez de inventar um horário absoluto.
+ */
+export interface StreamMonitorDetalhePendente {
+  id: string
+  consumidor: string
+  ociosoMs: number
+  entregas: number
+  criadoEm: string | null
+}
+
+/**
+ * Uma entrada recente da stream (`POST streams/entries/get`): ID,
+ * payload (campos da entrada) e criação derivada do ID. `emProcessamento`
+ * é verdadeiro quando o ID está na PEL deste consumidor (ou seja, foi
+ * entregue a ele e aguarda ACK); para as demais entradas recentes não dá
+ * para afirmar, só com estes dois endpoints, se já foram confirmadas com
+ * XACK ou se ainda não foram entregues — por isso elas não ganham selo
+ * de status. Nada aqui é inventado: só aparece o que a API devolveu.
+ */
+export interface StreamMonitorDetalheRecente {
+  id: string
+  payload: StreamMessagePayload
+  criadoEm: string | null
+  emProcessamento: boolean
+}
+
+/**
+ * Detalhe real de um consumidor, buscado sob demanda ao expandir a
+ * linha com dados reais: a PEL do consumidor (`pendentes`) e as entradas
+ * recentes da stream (`recentes`).
+ *
+ * Atenção: a fila de pendentes do grupo (mensagens nunca entregues a
+ * nenhum consumidor) NÃO tem listagem por mensagem nestes endpoints — o
+ * Redis só expõe a contagem dela (`XPENDING`/`XINFO GROUPS`, já refletida
+ * em `contagens.pendentes` da linha). O detalhe mostra a contagem, não
+ * uma lista inventada dessa fila.
+ */
+export interface StreamMonitorDetalhe {
+  pendentes: StreamMonitorDetalhePendente[]
+  recentes: StreamMonitorDetalheRecente[]
+}
+
+/**
+ * Estado do detalhe de um consumidor no slice: um por linha, indexado
+ * pela chave de `chaveDetalheMonitor(stream, grupo, consumidor)`.
+ */
+export interface StreamMonitorDetalheEstado {
+  carregando: boolean
+  erro: string
+  dados: StreamMonitorDetalhe | null
+}

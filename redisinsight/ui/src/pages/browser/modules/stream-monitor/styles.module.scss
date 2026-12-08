@@ -291,6 +291,24 @@
   font-size: 12px;
 }
 
+.detailNote {
+  margin: 8px 0 0 0;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.retryButton {
+  display: block;
+  margin: 0 auto;
+  padding: 8px 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  background-color: var(--euiColorEmptyShade);
+  color: var(--euiTextColor);
+  cursor: pointer;
+  font-size: 13px;
+}
+
 .empty {
   padding: 24px;
   color: var(--euiTextSubduedColor);

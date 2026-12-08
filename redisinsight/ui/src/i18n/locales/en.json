@@ -1003,6 +1003,7 @@
   "browser.stream.messages.timesDeliveredColumn": "Times Message Delivered",
   "browser.stream.tabs.data": "Stream Data",
   "browser.stream.tabs.groups": "Consumer Groups",
+  "browser.stream.tabs.monitor": "Monitor",
   "browser.string.copyValueAria": "Copy value",
   "browser.string.download": "Download",
   "browser.string.editValue": "Edit Value",

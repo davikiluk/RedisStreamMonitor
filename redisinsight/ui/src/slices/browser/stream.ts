@@ -36,6 +36,7 @@ import {
 } from 'apiClient'
 import { AppDispatch, RootState } from '../store'
 import { StateStream, StreamViewType } from '../interfaces/stream'
+import { fetchStreamMonitor } from './stream-monitor'
 import {
   addErrorNotification,
   addMessageNotification,
@@ -561,6 +562,11 @@ export function refreshStream(
           () => {},
           () => dispatch(setStreamViewType(StreamViewType.Consumers)),
         ),
+      )
+    }
+    if (streamViewType === StreamViewType.Monitor) {
+      dispatch<any>(
+        fetchStreamMonitor({ keys: [bufferToString(key)] }),
       )
     }
   }

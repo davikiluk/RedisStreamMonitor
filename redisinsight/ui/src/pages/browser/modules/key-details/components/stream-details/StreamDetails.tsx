@@ -77,7 +77,14 @@ const StreamDetails = (props: Props) => {
   return (
     <div className="fluid flex-column relative">
       <KeyDetailsHeader {...props} key="key-details-header" />
-      <KeyDetailsSubheader keyType={keyType} Actions={Actions} />
+      <KeyDetailsSubheader
+        keyType={keyType}
+        Actions={
+          // O Monitor é só leitura (visão macro por consumidor): não há
+          // ação de adição, então o botão fica escondido nesta aba.
+          streamViewType === StreamViewType.Monitor ? undefined : Actions
+        }
+      />
       <div className="key-details-body" key="key-details-body">
         {!loading && (
           <div className="flex-column" style={{ flex: '1', height: '100%' }}>

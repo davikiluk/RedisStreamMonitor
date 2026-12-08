@@ -3,9 +3,11 @@ import {
   StreamConsumerGroup,
   StreamConsumerRow,
   StreamMessage,
+  StreamMessagePayload,
   StreamMessageStatus,
   StreamMonitorApiData,
   StreamMonitorApiResponse,
+  StreamMonitorDetalhe,
   StreamMonitorStream,
   StreamStatusCounts,
 } from './types'
@@ -344,3 +346,91 @@ export const formatarPayload = (
   Object.entries(payload)
     .map(([chave, valor]) => `${chave}: ${valor}`)
     .join(', ')
+
+/**
+ * Chave do detalhe de um consumidor no estado do slice: identifica a
+ * linha (stream + grupo + consumidor) sem ambiguidade, porque o nome do
+ * consumidor pode se repetir em grupos diferentes.
+ */
+export const chaveDetalheMonitor = (
+  stream: string,
+  grupo: string,
+  consumidor: string,
+): string => JSON.stringify([stream, grupo, consumidor])
+
+/**
+ * Criação de uma entrada a partir do próprio ID de stream
+ * (`<milissegundos>-<sequência>`): o timestamp é a primeira parte do
+ * ID. Devolve ISO 8601 ou null quando o ID não segue esse formato —
+ * nunca inventa uma data.
+ */
+export const extrairCriadoEmDoId = (id: string): string | null => {
+  const milissegundos = parseInt(id.split('-')[0], 10)
+
+  if (!Number.isFinite(milissegundos) || milissegundos <= 0) {
+    return null
+  }
+
+  return new Date(milissegundos).toISOString()
+}
+
+/**
+ * Duração legível para o tempo ocioso da PEL (ms desde a última
+ * entrega): `850 ms`, `22,4 s`, `3,5 min`, `2,0 h`.
+ */
+export const formatarDuracaoMs = (ms: number): string => {
+  if (ms < 1000) {
+    return `${ms} ms`
+  }
+
+  if (ms < 60_000) {
+    return `${(ms / 1000).toFixed(1).replace('.', ',')} s`
+  }
+
+  if (ms < 3_600_000) {
+    return `${(ms / 60_000).toFixed(1).replace('.', ',')} min`
+  }
+
+  return `${(ms / 3_600_000).toFixed(1).replace('.', ',')} h`
+}
+
+/** Quantas entradas recentes e quantas pendentes o detalhe busca. */
+export const DETALHE_RECENTES_PADRAO = 20
+export const DETALHE_PENDENTES_PADRAO = 100
+
+/**
+ * Monta o detalhe real de um consumidor a partir do que os dois
+ * endpoints existentes devolvem, já decodificado (o slice converte os
+ * buffers da API para texto antes de chamar esta função):
+ *
+ * - `pendentes`: a PEL do consumidor (`pending-messages/get`) — ID,
+ *   consumidor, ocioso (ms) e entregas; a criação vem do ID.
+ * - `recentes`: as entradas recentes da stream (`entries/get`) — ID e
+ *   payload; uma entrada recente está `emProcessamento` quando o ID
+ *   dela está na PEL deste consumidor. As demais não ganham selo de
+ *   status: só com estes dois endpoints não dá para afirmar se já foram
+ *   confirmadas com XACK ou se ainda não foram entregues.
+ */
+export const montarDetalheMonitor = (
+  pendentes: Array<{
+    id: string
+    consumidor: string
+    ociosoMs: number
+    entregas: number
+  }>,
+  recentes: Array<{ id: string; payload: StreamMessagePayload }>,
+): StreamMonitorDetalhe => {
+  const idsEmProcessamento = new Set(pendentes.map((entrada) => entrada.id))
+
+  return {
+    pendentes: pendentes.map((entrada) => ({
+      ...entrada,
+      criadoEm: extrairCriadoEmDoId(entrada.id),
+    })),
+    recentes: recentes.map((entrada) => ({
+      ...entrada,
+      criadoEm: extrairCriadoEmDoId(entrada.id),
+      emProcessamento: idsEmProcessamento.has(entrada.id),
+    })),
+  }
+}
