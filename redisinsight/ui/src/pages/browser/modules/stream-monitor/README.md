@@ -51,7 +51,44 @@ import { StreamMonitor } from 'uiSrc/pages/browser/modules/stream-monitor'
 
 Sem `data`, o componente usa os dados de exemplo de `mock-data.ts`
 (3 streams, 8 consumidores, 34 mensagens: 9 pendentes, 6 em processamento,
-19 processadas). Passe `data` com o mesmo formato para ligar os dados reais.
+19 processadas). Passe `data` com o mesmo formato para exibir dados no
+formato `StreamMonitorData`.
+
+### Dados reais (`POST streams/monitor/get`)
+
+O endpoint agregado `POST streams/monitor/get` devolve as linhas já
+ordenadas, o único sobrecarregado e os totais por grupo distinto (ver
+`docs/stream-monitor.md`). Na UI, o thunk `fetchStreamMonitor` (slice
+`uiSrc/slices/browser/stream-monitor`) busca o agregado e adapta a
+resposta com `mapMonitorResponseToData`:
+
+```tsx
+import { useEffect } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
+import { fetchStreamMonitor, streamMonitorSelector } from 'uiSrc/slices/browser/stream-monitor'
+
+const dispatch = useDispatch()
+const { data, loading, error } = useSelector(streamMonitorSelector)
+
+useEffect(() => {
+  dispatch(fetchStreamMonitor())
+}, [dispatch])
+
+if (loading) return <p>Carregando…</p>
+if (error) return <p>{error}</p>
+if (data) return <StreamMonitor apiData={data} />
+return <StreamMonitor /> // fallback: dados de exemplo
+```
+
+Com `apiData`, o componente usa as linhas e os totais da API; o
+detalhe ao clicar mostra uma nota de “detalhe sob demanda”, porque o
+agregado devolve contagens, não payloads — a fila do grupo e as
+mensagens recentes continuam nos endpoints existentes
+(`pending-messages/get` e `entries/get`). Atenção: com os dados reais
+do guia, os totais são 9/6/29 (e não 9/6/19 como no mock), porque o
+contador lógico `entries-read` do grupo `auditoria` inclui as 10
+entradas que já existiam quando o grupo foi criado; ver
+`docs/stream-monitor.md`.
 
 Documentação completa, comandos Redis e o passo a passo para ligar o mock
 à API real: `docs/stream-monitor.md`.

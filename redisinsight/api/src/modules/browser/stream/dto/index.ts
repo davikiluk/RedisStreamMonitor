@@ -15,5 +15,6 @@ export * from './get.consumers.dto';
 export * from './get.pending-entries.dto';
 export * from './get.stream-entries.dto';
 export * from './get.stream-entries.response';
+export * from './get.stream-monitor.dto';
 export * from './stream-entry.dto';
 export * from './update.consumer-group.dto';

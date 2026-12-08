@@ -16,6 +16,7 @@ import hashReducer from './browser/hash'
 import listReducer from './browser/list'
 import rejsonReducer from './browser/rejson'
 import streamReducer from './browser/stream'
+import streamMonitorReducer from './browser/stream-monitor'
 import vectorSetReducer from './browser/vectorSet'
 import arrayReducer from './browser/array'
 import bulkActionsReducer from './browser/bulkActions'
@@ -98,6 +99,7 @@ export const rootReducer = combineReducers({
     list: listReducer,
     rejson: rejsonReducer,
     stream: streamReducer,
+    streamMonitor: streamMonitorReducer,
     vectorSet: vectorSetReducer,
     array: arrayReducer,
     bulkActions: bulkActionsReducer,

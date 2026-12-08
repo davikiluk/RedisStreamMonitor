@@ -4,6 +4,8 @@ import {
   StreamConsumerRow,
   StreamMessage,
   StreamMessageStatus,
+  StreamMonitorApiData,
+  StreamMonitorApiResponse,
   StreamMonitorStream,
   StreamStatusCounts,
 } from './types'
@@ -195,6 +197,80 @@ export const encontrarConsumidorSobrecarregado = (
   }
 
   return maior
+}
+
+/**
+ * Adapta a resposta de `POST streams/monitor/get` para a visão macro.
+ *
+ * As linhas da API já vêm ordenadas pelo backend e com as contagens
+ * prontas, então o mapeamento não recalcula nada: cada linha vira uma
+ * `StreamConsumerRow` com as contagens da API. As mensagens não vêm no
+ * agregado (o endpoint devolve contagens, não payloads), então
+ * `consumidor.mensagens` e `grupo.naoAtribuidas` ficam vazios — o detalhe
+ * (fila do grupo e mensagens recentes) é buscado sob demanda nos endpoints
+ * existentes. Os totais da resposta já são por grupo distinto e nunca
+ * somam as linhas; o `total` é a soma dos três.
+ *
+ * O backend devolve `sobrecarregado` só como nome. O nome pode se repetir
+ * em grupos diferentes, então `encontrarLinhaSobrecarregada` resolve o
+ * marcado como a primeira linha com esse nome na lista já ordenada — o
+ * vencedor do backend é o primeiro nessa ordem.
+ */
+export const mapMonitorResponseToData = (
+  resposta: StreamMonitorApiResponse,
+): StreamMonitorApiData => {
+  const linhas: StreamConsumerRow[] = resposta.consumidores.map((linha) => ({
+    consumidor: {
+      nome: linha.nome,
+      ativo: linha.ativo,
+      ultimaAtividade: linha.ultimaAtividade,
+      mensagens: [],
+    },
+    grupo: {
+      nome: linha.grupo,
+      naoAtribuidas: [],
+      consumidores: [],
+    },
+    stream: linha.stream,
+    contagens: {
+      pendentes: linha.pendentes,
+      emProcessamento: linha.emProcessamento,
+      processadas: linha.processadas,
+      total: linha.pendentes + linha.emProcessamento + linha.processadas,
+    },
+  }))
+
+  const totais = resposta.totais
+  const totalStreams = new Set(linhas.map((linha) => linha.stream)).size
+
+  return {
+    linhas,
+    totais: {
+      pendentes: totais.pendentes,
+      emProcessamento: totais.emProcessamento,
+      processadas: totais.processadas,
+      total: totais.pendentes + totais.emProcessamento + totais.processadas,
+    },
+    totalStreams,
+    totalConsumidores: linhas.length,
+    sobrecarregado: resposta.sobrecarregado,
+  }
+}
+
+/**
+ * Resolve o consumidor sobrecarregado da API para a linha da lista: a
+ * primeira linha com o nome marcado, na lista já ordenada pelo backend.
+ * Sem nome marcado, ou sem linha com esse nome, devolve `null`.
+ */
+export const encontrarLinhaSobrecarregada = (
+  linhas: StreamConsumerRow[],
+  sobrecarregado: string | null,
+): StreamConsumerRow | null => {
+  if (!sobrecarregado) {
+    return null
+  }
+
+  return linhas.find((linha) => linha.consumidor.nome === sobrecarregado) ?? null
 }
 
 export const filtrarStreams = (

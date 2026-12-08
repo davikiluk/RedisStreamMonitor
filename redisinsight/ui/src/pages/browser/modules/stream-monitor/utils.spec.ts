@@ -3,13 +3,16 @@ import {
   contarLinhaConsumidor,
   contarTodos,
   encontrarConsumidorSobrecarregado,
+  encontrarLinhaSobrecarregada,
   filtrarConsumidores,
   filtrarStreams,
   listarConsumidores,
+  mapMonitorResponseToData,
   ordenarConsumidores,
   percentual,
 } from './utils'
 import { STREAM_MONITOR_MOCK_STREAMS } from './mock-data'
+import { StreamMonitorApiResponse } from './types'
 
 describe('stream-monitor utils', () => {
   it('contarTodos deve somar 9 pendentes, 6 em processamento, 19 processadas e 34 no total', () => {
@@ -144,5 +147,167 @@ describe('stream-monitor utils', () => {
   it('percentual deve calcular a fatia de pendentes sobre o total', () => {
     expect(percentual(9, 34)).toBe(26.5)
     expect(percentual(0, 0)).toBe(0)
+  })
+
+  describe('resposta da API real (POST streams/monitor/get)', () => {
+    // Mesmas linhas que o backend devolve para o cenário do guia, já
+    // ordenadas: processadas por linha é o total derivado do grupo.
+    const respostaApi: StreamMonitorApiResponse = {
+      consumidores: [
+        {
+          nome: 'worker-pedidos-1',
+          stream: 'pedidos:criados',
+          grupo: 'processamento-pedidos',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:01:00Z',
+          pendentes: 3,
+          emProcessamento: 2,
+          processadas: 7,
+        },
+        {
+          nome: 'worker-pedidos-2',
+          stream: 'pedidos:criados',
+          grupo: 'processamento-pedidos',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:00:00Z',
+          pendentes: 3,
+          emProcessamento: 1,
+          processadas: 7,
+        },
+        {
+          nome: 'mailer-1',
+          stream: 'notificacoes:email',
+          grupo: 'envio-email',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:01:00Z',
+          pendentes: 3,
+          emProcessamento: 1,
+          processadas: 4,
+        },
+        {
+          nome: 'worker-pedidos-3',
+          stream: 'pedidos:criados',
+          grupo: 'processamento-pedidos',
+          ativo: false,
+          ultimaAtividade: '2026-12-03T16:00:00Z',
+          pendentes: 3,
+          emProcessamento: 0,
+          processadas: 7,
+        },
+        {
+          nome: 'mailer-2',
+          stream: 'notificacoes:email',
+          grupo: 'envio-email',
+          ativo: false,
+          ultimaAtividade: '2026-12-03T15:00:00Z',
+          pendentes: 3,
+          emProcessamento: 0,
+          processadas: 4,
+        },
+        {
+          nome: 'worker-pag-1',
+          stream: 'pagamentos:confirmados',
+          grupo: 'baixa-pagamentos',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:01:00Z',
+          pendentes: 2,
+          emProcessamento: 2,
+          processadas: 6,
+        },
+        {
+          nome: 'worker-pag-2',
+          stream: 'pagamentos:confirmados',
+          grupo: 'baixa-pagamentos',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:00:00Z',
+          pendentes: 2,
+          emProcessamento: 0,
+          processadas: 6,
+        },
+        {
+          nome: 'auditor-1',
+          stream: 'pedidos:criados',
+          grupo: 'auditoria',
+          ativo: true,
+          ultimaAtividade: '2026-12-03T18:01:00Z',
+          pendentes: 1,
+          emProcessamento: 0,
+          // Contador lógico do Redis: inclui as 10 entradas que já
+          // existiam quando o grupo foi criado; o mock mostra 2.
+          processadas: 12,
+        },
+      ],
+      sobrecarregado: 'worker-pedidos-1',
+      totais: { pendentes: 9, emProcessamento: 6, processadas: 29 },
+    }
+
+    it('mapMonitorResponseToData deve adaptar as linhas sem recalcular as contagens', () => {
+      const dados = mapMonitorResponseToData(respostaApi)
+
+      expect(dados.linhas).toHaveLength(8)
+      expect(dados.linhas.map((linha) => linha.consumidor.nome)).toEqual([
+        'worker-pedidos-1',
+        'worker-pedidos-2',
+        'mailer-1',
+        'worker-pedidos-3',
+        'mailer-2',
+        'worker-pag-1',
+        'worker-pag-2',
+        'auditor-1',
+      ])
+      expect(dados.linhas[0].contagens).toEqual({
+        pendentes: 3,
+        emProcessamento: 2,
+        processadas: 7,
+        total: 12,
+      })
+      // As mensagens não vêm no agregado: ficam vazias até o detalhe
+      // ser buscado sob demanda.
+      expect(dados.linhas[0].consumidor.mensagens).toEqual([])
+      expect(dados.linhas[0].grupo.naoAtribuidas).toEqual([])
+      expect(dados.totais).toEqual({
+        pendentes: 9,
+        emProcessamento: 6,
+        processadas: 29,
+        total: 44,
+      })
+      expect(dados.totalStreams).toBe(3)
+      expect(dados.totalConsumidores).toBe(8)
+      expect(dados.sobrecarregado).toBe('worker-pedidos-1')
+    })
+
+    it('encontrarLinhaSobrecarregada deve resolver o nome marcado para a primeira linha com esse nome', () => {
+      const dados = mapMonitorResponseToData(respostaApi)
+
+      expect(
+        encontrarLinhaSobrecarregada(dados.linhas, dados.sobrecarregado)
+          ?.consumidor.nome,
+      ).toBe('worker-pedidos-1')
+      expect(
+        encontrarLinhaSobrecarregada(dados.linhas, null),
+      ).toBeNull()
+      expect(
+        encontrarLinhaSobrecarregada(dados.linhas, 'consumidor-inexistente'),
+      ).toBeNull()
+    })
+
+    it('mapMonitorResponseToData com lista vazia deve devolver totais zerados', () => {
+      const dados = mapMonitorResponseToData({
+        consumidores: [],
+        sobrecarregado: null,
+        totais: { pendentes: 0, emProcessamento: 0, processadas: 0 },
+      })
+
+      expect(dados.linhas).toEqual([])
+      expect(dados.totais).toEqual({
+        pendentes: 0,
+        emProcessamento: 0,
+        processadas: 0,
+        total: 0,
+      })
+      expect(dados.totalStreams).toBe(0)
+      expect(dados.totalConsumidores).toBe(0)
+      expect(dados.sobrecarregado).toBeNull()
+    })
   })
 })

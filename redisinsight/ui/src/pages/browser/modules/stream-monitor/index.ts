@@ -7,9 +7,11 @@ export {
   contarStream,
   contarTodos,
   encontrarConsumidorSobrecarregado,
+  encontrarLinhaSobrecarregada,
   filtrarConsumidores,
   filtrarStreams,
   listarConsumidores,
+  mapMonitorResponseToData,
   ordenarConsumidores,
 } from './utils'
 export type {
@@ -18,6 +20,10 @@ export type {
   StreamConsumerRow,
   StreamMessage,
   StreamMessageStatus,
+  StreamMonitorApiData,
+  StreamMonitorApiRequest,
+  StreamMonitorApiResponse,
+  StreamMonitorApiRow,
   StreamMonitorData,
   StreamMonitorStream,
   StreamStatusCounts,
