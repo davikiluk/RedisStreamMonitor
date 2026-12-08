@@ -1,21 +1,62 @@
 # Monitor de Streams
 
 Nova interface do RedisStreamMonitor para acompanhar mensagens de Redis
-Stream agrupadas por **stream > grupo de consumidores > consumidor**, com
-as quantidades de mensagens **pendentes**, **em processamento** e
-**processadas** em cada nível.
+Stream numa **visão macro por consumidor**: uma lista única com todos os
+consumidores, cada um com as quantidades de mensagens **pendentes** (fila
+do grupo), **em processamento** e **processadas**, para identificar de
+relance se há algum consumidor sobrecarregado. Ao clicar num consumidor,
+a linha expande os detalhes dele.
+
+## Visão macro
+
+A primeira tela não mostra streams e grupos aninhados: mostra só a
+relação de consumidores.
+
+- **Lista única:** todos os consumidores de todas as streams e grupos,
+  cada linha com nome, stream e grupo, status (ativo/inativo), contagens
+  e barra proporcional dos três estados.
+- **Ordenação:** pendentes em ordem decrescente, desempate por em
+  processamento, depois por processadas e, por fim, pelo nome. Quem está
+  no grupo com a maior fila pendente aparece primeiro. Nos dados de
+  exemplo, a ordem é: `worker-pedidos-1`, `mailer-1`,
+  `worker-pedidos-2`, `mailer-2`, `worker-pedidos-3`, `worker-pag-1`,
+  `worker-pag-2`, `auditor-1`.
+- **Carga alta:** o consumidor ativo com a maior quantidade de mensagens
+  em processamento ganha o selo **“Carga alta”** e um aviso no topo da
+  tela nomeia quem está sobrecarregado. Nos dados de exemplo, é o
+  `worker-pedidos-1`, com 2 em processamento. Sem nenhum consumidor
+  ativo com mensagens em processamento, não há aviso.
+- **Detalhes ao clicar:** stream, grupo, status e última atividade do
+  consumidor; totais do grupo; a fila de pendentes do grupo
+  (`naoAtribuidas`); e as mensagens recentes do consumidor, com ID,
+  payload, status e horários de criação, entrega e processamento.
+- **Busca:** por consumidor, stream ou grupo.
+- **Totais globais:** 9 pendentes, 6 em processamento, 19 processadas,
+  34 mensagens, 3 streams e 8 consumidores, no topo da tela.
+
+## Atenção: pendentes são a fila do grupo
+
+Uma mensagem pendente ainda não foi entregue a nenhum consumidor, então
+ela pertence ao **grupo**, não a um consumidor. Por isso, o número de
+pendentes de cada linha é a fila do grupo daquele consumidor
+(`grupo.naoAtribuidas.length`), rotulado como “fila do grupo” na
+interface e explicado no rodapé da tela. Somar as pendentes das linhas
+contaria a mesma fila várias vezes; os totais globais ficam em
+`StreamMonitorData.totais`. As funções `listarConsumidores`,
+`contarLinhaConsumidor` e `ordenarConsumidores` (em `utils.ts`)
+implementam essa regra.
 
 ## Onde fica no código
 
 | Arquivo | Papel |
 | --- | --- |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/types.ts` | Tipos: `StreamMessage`, `StreamConsumer`, `StreamConsumerGroup`, `StreamMonitorStream`, `StreamMonitorData`, `StreamStatusCounts`. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/types.ts` | Tipos: `StreamMessage`, `StreamConsumer`, `StreamConsumerGroup`, `StreamMonitorStream`, `StreamMonitorData`, `StreamStatusCounts`, `StreamConsumerRow`. |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/mock-data.ts` | Dados de exemplo (34 mensagens) e `STREAM_MONITOR_MOCK_DATA`. |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.ts` | Contagens por nível, busca e formatação. Funções puras, cobertas por teste. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.ts` | Contagens por nível, lista macro (`listarConsumidores`, `ordenarConsumidores`, `filtrarConsumidores`, `encontrarConsumidorSobrecarregado`), busca e formatação. Funções puras, cobertas por teste. |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.tsx` | Componente React da interface (rótulos em português). |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.spec.tsx` | Teste de renderização, totais, busca e expansão. |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.spec.ts` | Teste das contagens e da busca. |
-| `redisinsight/ui/src/pages/browser/modules/stream-monitor/styles.module.scss` | Estilos, seguindo o padrão `styles.module.scss` dos outros módulos. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/StreamMonitor.spec.tsx` | Teste de renderização, totais, ordenação, selo “Carga alta”, busca e expansão. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/utils.spec.ts` | Teste das contagens, da lista macro, da ordenação e da busca. |
+| `redisinsight/ui/src/pages/browser/modules/stream-monitor/styles.module.scss` | Estilos, seguindo o padrão `styles.module.scss` dos outros módulos, com paleta suave (âmbar, azul e verde) nos modos claro e escuro. |
 | `redisinsight/ui/src/pages/browser/modules/stream-monitor/index.ts` | Exportações do módulo. |
 | `redisinsight/ui/src/pages/browser/modules/index.ts` | Exporta o `StreamMonitor` junto com `KeyDetails` e `KeyDetailsHeader`. |
 
@@ -116,7 +157,11 @@ npx jest redisinsight/ui/src/pages/browser/modules/stream-monitor --no-coverage
 ```
 
 - `utils.spec.ts` verifica os totais do mock (9/6/19/34), a contagem do
-  grupo `processamento-pedidos` (3/3/7/13) e a busca por consumidor.
+  grupo `processamento-pedidos` (3/3/7/13), a lista macro (8 linhas), a
+  ordenação por pendentes decrescente, o consumidor sobrecarregado
+  (`worker-pedidos-1`, 2 em processamento) e a busca por consumidor.
 - `StreamMonitor.spec.tsx` verifica a renderização, os totais exibidos,
-  a busca por `mailer` (só `notificacoes:email` permanece) e a expansão
-  de `worker-pedidos-1` com as mensagens dele.
+  a ordem da lista macro, o selo “Carga alta” e o aviso de sobrecarga,
+  a busca por `mailer` (só `mailer-1` e `mailer-2` permanecem) e a
+  expansão de `worker-pedidos-1` com as mensagens dele e a fila de
+  pendentes do grupo.

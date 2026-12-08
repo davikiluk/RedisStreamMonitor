@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from 'react'
 import { STREAM_MONITOR_MOCK_DATA } from './mock-data'
-import { StreamConsumer, StreamConsumerGroup, StreamMessage, StreamMonitorData, StreamMonitorStream, StreamStatusCounts } from './types'
+import { StreamConsumerRow, StreamMessage, StreamMonitorData, StreamStatusCounts } from './types'
 import {
   STATUS_DESCRIPTIONS,
   STATUS_LABELS,
-  contarConsumidor,
   contarGrupo,
-  contarStream,
-  filtrarStreams,
+  encontrarConsumidorSobrecarregado,
+  filtrarConsumidores,
   formatarDataHora,
   formatarPayload,
+  listarConsumidores,
+  ordenarConsumidores,
   percentual,
 } from './utils'
 import styles from './styles.module.scss'
@@ -18,10 +19,17 @@ export interface StreamMonitorProps {
   data?: StreamMonitorData
 }
 
-const Contagens = ({ contagens }: { contagens: StreamStatusCounts }) => (
+const Contagens = ({
+  contagens,
+  pendentesDoGrupo = false,
+}: {
+  contagens: StreamStatusCounts
+  pendentesDoGrupo?: boolean
+}) => (
   <span className={styles.counts}>
-    <span>
+    <span title="Fila de pendentes do grupo: mensagens na stream ainda não entregues a nenhum consumidor.">
       {contagens.pendentes} pendentes
+      {pendentesDoGrupo ? ' (fila do grupo)' : ''}
     </span>
     <span>
       {contagens.emProcessamento} em processamento
@@ -91,9 +99,16 @@ const MensagemItem = ({ mensagem }: { mensagem: StreamMessage }) => (
   </li>
 )
 
-const ConsumidorSecao = ({ consumidor }: { consumidor: StreamConsumer }) => {
+const ConsumidorLinha = ({
+  linha,
+  cargaAlta,
+}: {
+  linha: StreamConsumerRow
+  cargaAlta: boolean
+}) => {
   const [expandido, setExpandido] = useState<boolean>(false)
-  const contagens = contarConsumidor(consumidor)
+  const { consumidor, grupo } = linha
+  const contagensGrupo = contarGrupo(grupo)
 
   return (
     <div className={styles.consumer}>
@@ -106,46 +121,54 @@ const ConsumidorSecao = ({ consumidor }: { consumidor: StreamConsumer }) => {
       >
         <span>{expandido ? '▾' : '▸'}</span>
         <span className={styles.sectionName}>{consumidor.nome}</span>
+        <span className={styles.rowContext}>
+          {linha.stream} · {grupo.nome}
+        </span>
         {!consumidor.ativo && (
           <span className={`${styles.badge} ${styles.badgeInactive}`}>
             inativo
           </span>
         )}
-        <Contagens contagens={contagens} />
+        {cargaAlta && (
+          <span className={`${styles.badge} ${styles.badgeHighLoad}`}>
+            Carga alta
+          </span>
+        )}
+        <Contagens contagens={linha.contagens} pendentesDoGrupo />
       </button>
+      <BarraProporcional contagens={linha.contagens} />
       {expandido && (
-        <ul className={styles.messageList}>
-          {consumidor.mensagens.map((mensagem) => (
-            <MensagemItem key={mensagem.id} mensagem={mensagem} />
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
+        <div className={styles.details}>
+          <dl className={styles.detailsGrid}>
+            <div>
+              <dt>Stream</dt>
+              <dd>{linha.stream}</dd>
+            </div>
+            <div>
+              <dt>Grupo</dt>
+              <dd>{grupo.nome}</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>{consumidor.ativo ? 'Ativo' : 'Inativo'}</dd>
+            </div>
+            <div>
+              <dt>Última atividade</dt>
+              <dd>{formatarDataHora(consumidor.ultimaAtividade)}</dd>
+            </div>
+          </dl>
 
-const GrupoSecao = ({ grupo }: { grupo: StreamConsumerGroup }) => {
-  const [expandido, setExpandido] = useState<boolean>(true)
-  const contagens = contarGrupo(grupo)
+          <div className={styles.groupTotals}>
+            <h4 className={styles.detailsTitle}>
+              Totais do grupo {grupo.nome}
+            </h4>
+            <Contagens contagens={contagensGrupo} />
+          </div>
 
-  return (
-    <div className={styles.group}>
-      <button
-        type="button"
-        className={styles.sectionHeader}
-        onClick={() => setExpandido(!expandido)}
-        aria-expanded={expandido}
-        data-testid={`grupo-${grupo.nome}`}
-      >
-        <span>{expandido ? '▾' : '▸'}</span>
-        <span className={styles.sectionName}>Grupo: {grupo.nome}</span>
-        <Contagens contagens={contagens} />
-      </button>
-      {expandido && (
-        <>
           <div className={styles.pendingQueue}>
             <h4 className={styles.pendingQueueTitle}>
-              Fila de pendentes (não atribuídas): {grupo.naoAtribuidas.length}
+              Fila de pendentes do grupo (não atribuídas):{' '}
+              {grupo.naoAtribuidas.length}
             </h4>
             {grupo.naoAtribuidas.length === 0 ? (
               <span>Sem mensagens aguardando consumidor.</span>
@@ -157,67 +180,82 @@ const GrupoSecao = ({ grupo }: { grupo: StreamConsumerGroup }) => {
               </ul>
             )}
           </div>
-          {grupo.consumidores.map((consumidor) => (
-            <ConsumidorSecao key={consumidor.nome} consumidor={consumidor} />
-          ))}
-        </>
+
+          <h4 className={styles.detailsTitle}>
+            Mensagens recentes de {consumidor.nome} (
+            {consumidor.mensagens.length})
+          </h4>
+          {consumidor.mensagens.length === 0 ? (
+            <p className={styles.empty}>Sem mensagens atribuídas.</p>
+          ) : (
+            <ul className={styles.messageList}>
+              {consumidor.mensagens.map((mensagem) => (
+                <MensagemItem key={mensagem.id} mensagem={mensagem} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </div>
-  )
-}
-
-const StreamSecao = ({ stream }: { stream: StreamMonitorStream }) => {
-  const [expandido, setExpandido] = useState<boolean>(true)
-  const contagens = contarStream(stream)
-
-  return (
-    <section className={styles.stream} data-testid={`stream-${stream.nome}`}>
-      <button
-        type="button"
-        className={styles.sectionHeader}
-        onClick={() => setExpandido(!expandido)}
-        aria-expanded={expandido}
-      >
-        <span>{expandido ? '▾' : '▸'}</span>
-        <span className={styles.sectionName}>Stream: {stream.nome}</span>
-        <Contagens contagens={contagens} />
-      </button>
-      {expandido && (
-        <>
-          <div style={{ padding: '0 16px' }}>
-            <BarraProporcional contagens={contagens} />
-          </div>
-          {stream.grupos.map((grupo) => (
-            <GrupoSecao key={grupo.nome} grupo={grupo} />
-          ))}
-        </>
-      )}
-    </section>
   )
 }
 
 const StreamMonitor = ({ data = STREAM_MONITOR_MOCK_DATA }: StreamMonitorProps) => {
   const [busca, setBusca] = useState<string>('')
 
-  const streamsFiltradas = useMemo(
-    () => filtrarStreams(data.streams, busca),
-    [busca, data.streams],
+  const linhasOrdenadas = useMemo(
+    () => ordenarConsumidores(listarConsumidores(data.streams)),
+    [data.streams],
   )
+
+  const sobrecarregado = useMemo(
+    () => encontrarConsumidorSobrecarregado(linhasOrdenadas),
+    [linhasOrdenadas],
+  )
+
+  const linhasFiltradas = useMemo(
+    () => filtrarConsumidores(linhasOrdenadas, busca),
+    [linhasOrdenadas, busca],
+  )
+
+  const ehSobrecarregado = (linha: StreamConsumerRow): boolean =>
+    sobrecarregado !== null &&
+    sobrecarregado.consumidor.nome === linha.consumidor.nome &&
+    sobrecarregado.grupo.nome === linha.grupo.nome &&
+    sobrecarregado.stream === linha.stream
 
   return (
     <div className={styles.container} data-testid="stream-monitor">
       <header className={styles.header}>
         <h2 className={styles.title}>Monitor de Streams</h2>
         <p className={styles.subtitle}>
-          Mensagens de Stream agrupadas por consumidor, com pendentes, em
-          processamento e processadas. Pendente: na stream, ainda não entregue
-          a nenhum consumidor. Em processamento: entregue a um consumidor,
-          aguardando ACK (PEL / XPENDING). Processada: confirmada com XACK.
+          Visão macro por consumidor: pendentes (fila do grupo), em
+          processamento e processadas de cada consumidor, ordenados pelos
+          pendentes em ordem decrescente, para identificar quem está
+          sobrecarregado. Clique num consumidor para ver os detalhes.
+          Pendente: na stream, ainda não entregue a nenhum consumidor. Em
+          processamento: entregue a um consumidor, aguardando ACK (PEL /
+          XPENDING). Processada: confirmada com XACK.
         </p>
       </header>
 
+      {sobrecarregado && (
+        <div
+          className={styles.alert}
+          data-testid="stream-monitor-alerta-carga"
+          role="alert"
+        >
+          Atenção: {sobrecarregado.consumidor.nome} está com a maior carga —{' '}
+          {sobrecarregado.contagens.emProcessamento} mensagens em
+          processamento
+          {sobrecarregado.contagens.pendentes > 0 &&
+            ` e ${sobrecarregado.contagens.pendentes} pendentes na fila do grupo ${sobrecarregado.grupo.nome}`}
+          .
+        </div>
+      )}
+
       <label htmlFor="stream-monitor-busca">
-        Buscar por stream, grupo ou consumidor
+        Buscar por consumidor, stream ou grupo
       </label>
       <input
         id="stream-monitor-busca"
@@ -226,7 +264,7 @@ const StreamMonitor = ({ data = STREAM_MONITOR_MOCK_DATA }: StreamMonitorProps) 
         type="search"
         value={busca}
         onChange={(event) => setBusca(event.target.value)}
-        placeholder="Ex.: pedidos:criados, worker-pedidos-1…"
+        placeholder="Ex.: worker-pedidos-1, pedidos:criados…"
       />
 
       <div className={styles.totals} data-testid="stream-monitor-totais">
@@ -252,15 +290,38 @@ const StreamMonitor = ({ data = STREAM_MONITOR_MOCK_DATA }: StreamMonitorProps) 
 
       <BarraProporcional contagens={data.totais} />
 
-      {streamsFiltradas.length === 0 ? (
+      <p className={styles.sortNote}>
+        Ordenado pelos pendentes em ordem decrescente (desempate por em
+        processamento, processadas e nome). {data.totalConsumidores}{' '}
+        consumidores em {data.totalStreams} streams.
+      </p>
+
+      {linhasFiltradas.length === 0 ? (
         <p className={styles.empty}>
-          Nenhuma stream encontrada para “{busca}”.
+          Nenhum consumidor encontrado para “{busca}”.
         </p>
       ) : (
-        streamsFiltradas.map((stream) => (
-          <StreamSecao key={stream.nome} stream={stream} />
-        ))
+        <div className={styles.consumerList}>
+          {linhasFiltradas.map((linha) => (
+            <ConsumidorLinha
+              key={`${linha.stream}-${linha.grupo.nome}-${linha.consumidor.nome}`}
+              linha={linha}
+              cargaAlta={ehSobrecarregado(linha)}
+            />
+          ))}
+        </div>
       )}
+
+      <footer className={styles.footer}>
+        As pendentes de cada linha são a fila do grupo do consumidor — uma
+        mensagem pendente ainda não foi entregue a nenhum consumidor, então
+        não pertence a um consumidor específico. Por isso, somar as pendentes
+        das linhas contaria a mesma fila várias vezes; os totais acima são
+        os valores globais ({data.totais.pendentes} pendentes,{' '}
+        {data.totais.emProcessamento} em processamento,{' '}
+        {data.totais.processadas} processadas, {data.totais.total}{' '}
+        mensagens).
+      </footer>
     </div>
   )
 }

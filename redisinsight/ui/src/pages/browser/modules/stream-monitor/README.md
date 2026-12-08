@@ -1,17 +1,37 @@
 # Monitor de Streams
 
 Nova interface do RedisStreamMonitor para acompanhar mensagens de Redis
-Stream agrupadas por stream, grupo de consumidores e consumidor.
+Stream numa **visão macro por consumidor**: uma lista única com todos os
+consumidores, cada um com pendentes (fila do grupo), em processamento e
+processadas, para identificar de relance quem está sobrecarregado.
 
 ## O que mostra
 
 - Totais de mensagens **pendentes**, **em processamento** e **processadas**,
-  com barra proporcional, em cada nível (stream, grupo e consumidor).
-- Busca por stream, grupo ou consumidor.
-- Lista expansível de mensagens de cada consumidor, com ID, payload, status
-  e horários de criação, entrega e processamento.
-- Fila de pendentes de cada grupo (`naoAtribuidas`): mensagens na stream
-  ainda não entregues a nenhum consumidor.
+  com barra proporcional, no topo da tela.
+- Lista única de consumidores, **ordenada pelos pendentes em ordem
+  decrescente** (desempate por em processamento, processadas e nome),
+  cada linha com stream, grupo, status, contagens e barra proporcional.
+- Selo **“Carga alta”** e aviso no topo para o consumidor ativo com a
+  maior carga em processamento — nos dados de exemplo, `worker-pedidos-1`,
+  com 2 em processamento.
+- Busca por consumidor, stream ou grupo.
+- Ao clicar num consumidor, os detalhes: stream, grupo, status e última
+  atividade, totais do grupo, a fila de pendentes do grupo
+  (`naoAtribuidas`) e as mensagens recentes do consumidor, com ID, payload,
+  status e horários de criação, entrega e processamento.
+- Paleta suave (âmbar, azul e verde) nos modos claro e escuro, seguindo
+  as cores do tema EUI.
+
+## Atenção: pendentes são a fila do grupo
+
+Uma mensagem pendente ainda não foi entregue a nenhum consumidor, então
+ela pertence ao **grupo**, não a um consumidor. Por isso, o número de
+pendentes de cada linha é a fila do grupo daquele consumidor
+(`grupo.naoAtribuidas.length`), rotulado como “fila do grupo” na
+interface. Somar as pendentes das linhas contaria a mesma fila várias
+vezes; os totais globais (9 pendentes, 6 em processamento, 19 processadas,
+34 mensagens) ficam no topo da tela e em `StreamMonitorData.totais`.
 
 ## Status das mensagens
 
