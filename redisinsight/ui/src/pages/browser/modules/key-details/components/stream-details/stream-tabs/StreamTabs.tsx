@@ -66,6 +66,11 @@ const StreamTabs = () => {
         label: t('browser.stream.tabs.groups'),
         content: null,
       },
+      {
+        value: StreamViewType.Monitor,
+        label: t('browser.stream.tabs.monitor'),
+        content: null,
+      },
     ]
 
     if (

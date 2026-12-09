@@ -18,6 +18,7 @@ export enum StreamViewType {
   Groups = 'Groups',
   Consumers = 'Consumers',
   Messages = 'Messages',
+  Monitor = 'Monitor',
 }
 
 export interface StateStream {

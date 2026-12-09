@@ -95,6 +95,7 @@ enum ApiEndpoints {
   STREAMS_CONSUMER_GROUPS_GET = 'streams/consumer-groups/get',
   STREAMS_CONSUMERS_GET = 'streams/consumer-groups/consumers/get',
   STREAMS_CONSUMERS_MESSAGES_GET = 'streams/consumer-groups/consumers/pending-messages/get',
+  STREAMS_MONITOR_GET = 'streams/monitor/get',
   STREAM_CLAIM_PENDING_MESSAGES = 'streams/consumer-groups/consumers/pending-messages/claim',
   STREAM_ACK_PENDING_ENTRIES = 'streams/consumer-groups/consumers/pending-messages/ack',
 

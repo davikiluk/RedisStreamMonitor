@@ -1,0 +1,316 @@
+/*
+ * Paleta suave: os tons de status misturam a cor semântica do EUI com a
+ * cor de fundo do tema (color-mix), então ficam mais suaves tanto no modo
+ * claro quanto no escuro, sem perder a distinção entre os três estados.
+ * As cores do EUI já se adaptam ao tema; o color-mix só ameniza.
+ */
+.container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 16px;
+  background-color: var(--euiColorEmptyShade);
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.title {
+  margin: 0 0 4px 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--euiTextSubduedColor);
+  font-size: 13px;
+}
+
+.alert {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border: 1px solid color-mix(in srgb, var(--euiColorDanger) 40%, var(--euiColorEmptyShade));
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--euiColorDanger) 10%, var(--euiColorEmptyShade));
+  color: var(--euiTextColor);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.search {
+  width: 100%;
+  max-width: 480px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  background-color: var(--euiColorEmptyShade);
+  color: var(--euiTextColor);
+  font-size: 13px;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.totalCard {
+  flex: 1;
+  min-width: 140px;
+  padding: 12px 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+}
+
+.totalLabel {
+  display: block;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.totalValue {
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.sortNote {
+  margin: 0 0 12px 0;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background-color: var(--euiColorLightShade);
+  margin-bottom: 16px;
+}
+
+.barPending {
+  background-color: color-mix(in srgb, var(--euiColorWarning) 62%, var(--euiColorEmptyShade));
+}
+
+.barProcessing {
+  background-color: color-mix(in srgb, var(--euiColorPrimary) 62%, var(--euiColorEmptyShade));
+}
+
+.barProcessed {
+  background-color: color-mix(in srgb, var(--euiColorSuccess) 62%, var(--euiColorEmptyShade));
+}
+
+.stream,
+.group,
+.consumer {
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  margin-bottom: 12px;
+  background-color: var(--euiColorEmptyShade);
+}
+
+.group,
+.consumer {
+  margin: 12px;
+}
+
+.consumerList .consumer {
+  margin: 0 0 12px 0;
+}
+
+.consumer .bar {
+  margin: 0 16px 12px 16px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: var(--euiTextColor);
+  cursor: pointer;
+  font-size: 14px;
+  text-align: left;
+}
+
+.sectionName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowContext {
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.counts {
+  margin-left: auto;
+  display: flex;
+  gap: 12px;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badgePending {
+  background-color: color-mix(in srgb, var(--euiColorWarning) 16%, var(--euiColorEmptyShade));
+  color: var(--euiTextColor);
+}
+
+.badgeProcessing {
+  background-color: color-mix(in srgb, var(--euiColorPrimary) 16%, var(--euiColorEmptyShade));
+  color: var(--euiTextColor);
+}
+
+.badgeProcessed {
+  background-color: color-mix(in srgb, var(--euiColorSuccess) 16%, var(--euiColorEmptyShade));
+  color: var(--euiTextColor);
+}
+
+.badgeInactive {
+  background-color: var(--euiColorLightShade);
+  color: var(--euiTextSubduedColor);
+}
+
+.badgeHighLoad {
+  background-color: color-mix(in srgb, var(--euiColorDanger) 16%, var(--euiColorEmptyShade));
+  color: var(--euiColorDanger);
+}
+
+.details {
+  padding: 0 16px 12px 16px;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 12px 0;
+  font-size: 13px;
+}
+
+.detailsGrid dt {
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.detailsGrid dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.detailsTitle {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.groupTotals {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+}
+
+.groupTotals .counts {
+  margin-left: 0;
+}
+
+.pendingQueue {
+  margin: 0 0 12px 0;
+  padding: 12px;
+  border: 1px dashed color-mix(in srgb, var(--euiColorWarning) 55%, var(--euiColorEmptyShade));
+  border-radius: 6px;
+}
+
+.pendingQueueTitle {
+  margin: 0 0 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.messageList {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 12px 12px;
+}
+
+.message {
+  padding: 8px 0;
+  border-top: 1px solid var(--euiColorLightShade);
+  font-size: 13px;
+}
+
+.messageId {
+  font-family: monospace;
+  font-weight: 600;
+}
+
+.messagePayload {
+  display: block;
+  margin: 4px 0;
+  color: var(--euiTextSubduedColor);
+  word-break: break-word;
+}
+
+.messageMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.footer {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--euiColorLightShade);
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.detailNote {
+  margin: 8px 0 0 0;
+  color: var(--euiTextSubduedColor);
+  font-size: 12px;
+}
+
+.retryButton {
+  display: block;
+  margin: 0 auto;
+  padding: 8px 16px;
+  border: 1px solid var(--euiColorLightShade);
+  border-radius: 6px;
+  background-color: var(--euiColorEmptyShade);
+  color: var(--euiTextColor);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.empty {
+  padding: 24px;
+  color: var(--euiTextSubduedColor);
+  text-align: center;
+}

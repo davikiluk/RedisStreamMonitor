@@ -120,6 +120,11 @@ export const STREAM_ADD_ACTION: Record<StreamViewType, { name: ParseKeys }> =
     [StreamViewType.Messages]: {
       name: 'browser.stream.addAction.newGroup',
     },
+    // O Monitor não tem ação de adição: a aba esconde o botão
+    // (ver StreamDetails), mas o Record exige uma entrada por vista.
+    [StreamViewType.Monitor]: {
+      name: 'browser.stream.addAction.newEntry',
+    },
   })
 
 export enum SortOrder {
